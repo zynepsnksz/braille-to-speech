@@ -29,3 +29,12 @@ def render(lines, pitch=20, angle=0.0, noise=0.0, shading=0, radius=None):
     if noise:
         image += np.random.default_rng(0).normal(0, noise, image.shape)
     return np.clip(image, 0, 255).astype(np.uint8)
+
+
+def emboss(flat, offset=5):
+    """Düz nokta görüntüsünü üstten ışık almış kabartmaya benzetir: üstü parlak, altı gölgeli."""
+    dots = np.clip(220 - flat.astype(np.float32), 0, None) / 160
+    size = (flat.shape[1], flat.shape[0])
+    light = cv2.warpAffine(dots, np.float32([[1, 0, 0], [0, 1, -offset]]), size)
+    shadow = cv2.warpAffine(dots, np.float32([[1, 0, 0], [0, 1, offset]]), size)
+    return np.clip(180 + 70 * light - 70 * shadow, 0, 255).astype(np.uint8)

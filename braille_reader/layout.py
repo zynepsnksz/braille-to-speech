@@ -30,21 +30,40 @@ def _neighbours(points):
 
 def dot_pitch(points) -> float:
     _, distance = _neighbours(points)
-    low = np.percentile(distance, 10)
+    # "lower": eşik gerçek bir ölçüm olsun, aşağıdaki seçim boş kalmasın.
+    low = np.percentile(distance, 10, method="lower")
     return float(np.median(distance[(distance >= 0.75 * low) & (distance <= 1.25 * low)]))
 
 
+def _rotate(points, angle):
+    c, s = np.cos(angle), np.sin(angle)
+    return points @ np.array([[c, -s], [s, c]])
+
+
 def deskew(points, pitch):
-    """Metni yataya döndürür (±45 dereceye kadar)."""
+    """Metni yataya döndürür (±45 dereceye kadar).
+
+    Önce komşu noktaların yönünden kaba açı, sonra satır izdüşümünün en keskin
+    olduğu ince açı bulunur. İkinci adım sayfa boyunca küçük eğimleri yakalar.
+    """
     vectors, distance = _neighbours(points)
     v = vectors[np.abs(distance - pitch) < 0.2 * pitch]
-    if len(v) == 0:
-        return points, 0.0
-    # Izgara 90 derecede bir tekrar ettiği için açılar 4 ile çarpılıp ortalanır.
-    a = np.arctan2(v[:, 1], v[:, 0]) * 4
-    angle = np.arctan2(np.sin(a).sum(), np.cos(a).sum()) / 4
-    c, s = np.cos(angle), np.sin(angle)
-    return points @ np.array([[c, -s], [s, c]]), float(np.degrees(angle))
+    coarse = 0.0
+    if len(v):
+        # Izgara 90 derecede bir tekrar ettiği için açılar 4 ile çarpılıp ortalanır.
+        a = np.arctan2(v[:, 1], v[:, 0]) * 4
+        coarse = np.arctan2(np.sin(a).sum(), np.cos(a).sum()) / 4
+
+    def sharpness(angle):
+        y = _rotate(points, angle)[:, 1]
+        bins = np.arange(y.min(), y.max() + 0.6 * pitch, 0.3 * pitch)
+        return (np.histogram(y, bins)[0] ** 2).sum()
+
+    candidates = coarse + np.radians(np.arange(-8, 8.01, 0.2))
+    scores = np.array([sharpness(a) for a in candidates])
+    best = candidates[scores >= 0.999 * scores.max()]
+    angle = best[np.abs(best - coarse).argmin()]  # eşitlikte kaba açıya en yakın
+    return _rotate(points, angle), float(np.degrees(angle))
 
 
 def group_rows(points, pitch):
@@ -75,7 +94,7 @@ def _residual(x, origin, cell_pitch, pitch):
 def fit_columns(x, pitch):
     """Tüm sayfa için ortak sütun ızgarası: (başlangıç, hücre adımı)."""
     best = None
-    for cell_pitch in np.linspace(2.2, 2.7, 101) * pitch:
+    for cell_pitch in np.linspace(2.2, 2.9, 71) * pitch:
         origins = x.min() - np.arange(0, cell_pitch, 0.04 * pitch)
         cost = (_residual(x[None, :], origins[:, None], cell_pitch, pitch) ** 2).sum(axis=1)
         # Eşit maliyette ilk aday seçilir: en soldaki nokta sol sütunda sayılır.
@@ -101,17 +120,23 @@ def build_lines(points):
 
     lines = []
     for rows in group_rows(points, pitch):
+        members_x = points[[i for _, members in rows for i in members], 0]
+        # Perspektif ve kâğıt eğriliği için uzun satırlar kendi ızgarasını kullanır.
+        if len(members_x) >= 12:
+            line_origin, line_cell, line_column = fit_columns(members_x, pitch)
+        else:
+            line_origin, line_cell, line_column = origin, cell_pitch, column_pitch
         top = rows[0][0]
         found = {}
         levels = set()
         for _, members in rows:
             for i in members:
                 x, y = points[i]
-                k = int(np.floor((x - origin + 0.5 * column_pitch) / cell_pitch))
-                column = int(x - origin - k * cell_pitch > 0.5 * column_pitch)
+                k = int(np.floor((x - line_origin + 0.5 * line_column) / line_cell))
+                column = int(x - line_origin - k * line_cell > 0.5 * line_column)
                 level = min(2, max(0, int(round((y - top) / pitch))))
                 levels.add(level)
-                error = np.hypot(x - origin - k * cell_pitch - column * column_pitch,
+                error = np.hypot(x - line_origin - k * line_cell - column * line_column,
                                  y - top - level * pitch) / pitch
                 dots, worst = found.get(k, (set(), 0.0))
                 dots.add(column * 3 + level + 1)

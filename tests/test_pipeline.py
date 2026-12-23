@@ -2,7 +2,7 @@ import pytest
 
 from braille_reader import read_braille, read_braille_file
 from braille_reader.alphabet import CAPITAL, LETTERS, NUMBER, DIGITS, cell
-from synth import render
+from synth import emboss, render
 
 CELLS = {ch: c for c, ch in LETTERS.items()}
 CELLS.update({" ": frozenset(), ".": cell("256")})
@@ -54,3 +54,18 @@ def test_blank_image_fails_cleanly():
 
 def test_missing_file_fails_cleanly():
     assert not read_braille_file("yok.png")["success"]
+
+
+def test_dot_pitch_with_two_distance_clusters():
+    import numpy as np
+    from braille_reader.layout import dot_pitch
+
+    # En yakın komşu uzaklıkları iki ayrı kümede: ara değerli yüzdelik boş seçim verirdi.
+    points = np.array([[0, 0], [1, 0]] + [[100 * i, 50] for i in range(1, 10)], float)
+    points = np.vstack([points[:2], [[100 * i + j * 40, 500] for i in range(5) for j in range(2)]])
+    assert np.isfinite(dot_pitch(points))
+
+
+def test_reads_synthetic_embossed_text():
+    result = read_braille(emboss(render(LINES, pitch=30)))
+    assert result["text"] == "\n".join(TEXT)
