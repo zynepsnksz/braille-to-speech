@@ -69,3 +69,13 @@ def test_dot_pitch_with_two_distance_clusters():
 def test_reads_synthetic_embossed_text():
     result = read_braille(emboss(render(LINES, pitch=30)))
     assert result["text"] == "\n".join(TEXT)
+
+
+def test_back_side_dents_do_not_win():
+    """Arka yüz çukurları (üstü gölge, altı parlak) daha kalabalık olsa da ön yüz okunur."""
+    import numpy as np
+
+    front = emboss(render(LINES, pitch=30))
+    back = emboss(render(LINES + LINES, pitch=30), offset=-5)
+    page = np.vstack([front, back[:, : front.shape[1]]])
+    assert read_braille(page)["text"].startswith("\n".join(TEXT))

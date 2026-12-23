@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 
 MAX_SIDE = 1600
+EMBOSSED_THRESHOLD = 0.9  # parlak-gölge çifti yanıtı için alt sınır
 EMBOSSED_SIDE = 1500  # kabartma ayarları bu boyuta göre yapıldı (küçük görüntü büyütülür)
 MIN_CONTRAST = 25  # arka plandan bu kadar farklı olmayan pikseller nokta sayılmaz
 
@@ -44,7 +45,7 @@ def detect_embossed(gray: np.ndarray) -> np.ndarray:
     response = cv2.GaussianBlur(response, (0, 0), 1.5)
     # Arka yüzün çukurları ters sıralı (gölge-parlak) olduğundan düşük yanıt verir.
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
-    ys, xs = np.nonzero((response >= cv2.dilate(response, kernel)) & (response > 0.8))
+    ys, xs = np.nonzero((response >= cv2.dilate(response, kernel)) & (response > EMBOSSED_THRESHOLD))
     return np.stack([xs, ys], axis=1) / scale
 
 
@@ -59,7 +60,10 @@ def _light_offset(bright, dark, max_offset=14):
     distance = 2 * np.hypot(x - centre_x, y - centre_y)
     scores = np.where((distance >= 3) & (distance <= r), scores, 0)
     iy, ix = np.unravel_index(scores.argmax(), scores.shape)
-    return np.array([2 * (ix - centre_x), 2 * (iy - centre_y)])
+    offset = np.array([2 * (ix - centre_x), 2 * (iy - centre_y)])
+    # Çift yüzlü sayfada arka yüzün çukurları ters yönde eşleşir ve bazen daha güçlü çıkar.
+    # Işık görüntünün üstünden geliyor varsayılır: kabartmanın parlak yanı üsttedir.
+    return -offset if offset[1] < 0 else offset
 
 
 def _shift(image, vector):

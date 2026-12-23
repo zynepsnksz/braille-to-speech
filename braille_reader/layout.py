@@ -66,22 +66,51 @@ def deskew(points, pitch):
     return _rotate(points, angle), float(np.degrees(angle))
 
 
-def group_rows(points, pitch):
-    """y'ye göre nokta satırlarını, sonra bunları metin satırlarını gruplar."""
-    order = np.argsort(points[:, 1])
-    rows = [[order[0]]]
-    for i in order[1:]:
-        if points[i, 1] - points[rows[-1][-1], 1] > 0.5 * pitch:
-            rows.append([])
-        rows[-1].append(i)
+def group_lines(points, pitch):
+    """Noktaları metin satırlarına ayırır; her satır bir indeks dizisidir.
 
-    lines = []
-    for row in rows:
-        y = points[row, 1].mean()
-        if not lines or y - lines[-1][0][0] > 2.5 * pitch:
-            lines.append([])
-        lines[-1].append((y, row))
-    return lines
+    Yatayda yakın ve düşeyde en fazla 1.4 d ayrık noktalar aynı satırdadır
+    (satırlar arası boşluk en az 2 d). Bağlantı yerel olduğu için kâğıt eğriliği
+    ve perspektif yüzünden satır boyunca biriken kayma satırları karıştırmaz.
+    """
+    order = np.argsort(points[:, 0])
+    parent = list(range(len(points)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for n, i in enumerate(order):
+        for j in order[n + 1:]:
+            if points[j, 0] - points[i, 0] > 12 * pitch:
+                break
+            if abs(points[j, 1] - points[i, 1]) <= 1.4 * pitch:
+                parent[root(j)] = root(i)
+
+    lines = {}
+    for i in range(len(points)):
+        lines.setdefault(root(i), []).append(i)
+    return sorted((np.array(line) for line in lines.values()),
+                  key=lambda line: points[line, 1].mean())
+
+
+def straighten(points, pitch):
+    """Tek satırı kendi eğimine göre (±6 derece) yataylaştırır."""
+    if len(points) < 6:
+        return points
+    centre = points.mean(axis=0)
+    local = points - centre
+
+    def sharpness(angle):
+        y = _rotate(local, angle)[:, 1]
+        # Her noktanın aynı yükseklikteki komşu sayısı; kutu sınırlarına bağlı değildir.
+        return np.exp(-(((y[:, None] - y[None, :]) / (0.2 * pitch)) ** 2)).sum()
+
+    candidates = np.radians(np.arange(-6, 6.01, 0.25))
+    best = max(candidates, key=lambda a: (sharpness(a), -abs(a)))
+    return _rotate(local, best) + centre
 
 
 def _residual(x, origin, cell_pitch, pitch):
@@ -112,35 +141,123 @@ def fit_columns(x, pitch):
     return float(origin), float(cell_pitch), float(pitch)
 
 
+def assign_columns(x, pitch, origin, cell_pitch):
+    """Bir satırdaki noktalara hücre numarası ve sütun (0 sol, 1 sağ) verir.
+
+    Sabit ızgara yerine ardışık sütunlar arasındaki boşluklar izlenir; böylece
+    perspektif veya kâğıt eğriliği yüzünden kayma satır boyunca birikmez.
+    Boşluk ya d (aynı hücre) ya da k * hücre_adımı + (sütun farkı) * d olmalıdır.
+    Dinamik programlama en az sapmalı atamayı seçer.
+
+    Dönüş: (hücre numarası, sütun, d cinsinden sapma) dizileri.
+    """
+    order = np.argsort(x)
+    groups = [[order[0]]]
+    for i in order[1:]:
+        if x[i] - x[groups[-1][-1]] > 0.45 * pitch:
+            groups.append([])
+        groups[-1].append(i)
+    centres = np.array([x[g].mean() for g in groups])
+    gaps = np.diff(centres)
+
+    def solve(step):
+        # İlk sütunun sağ/sol oluşu belirsizse sayfa ızgarasına, o da eşitse sola bakılır.
+        cost = [0.05 * (_residual_to(centres[0], origin + c * pitch, cell_pitch) / pitch) ** 2
+                + 1e-4 * c for c in (0, 1)]
+        history = []
+        for gap in gaps:
+            new, back = [], []
+            for c in (0, 1):
+                options = []
+                for previous in (0, 1):
+                    shift = (c - previous) * pitch
+                    k = max(1, round((gap - shift) / step))
+                    error = abs(gap - k * step - shift) / pitch
+                    options.append((cost[previous] + error**2, previous, int(k), error))
+                    if previous == 0 and c == 1:
+                        error = abs(gap - pitch) / pitch
+                        options.append((cost[0] + error**2, 0, 0, error))
+                best = min(options)
+                new.append(best[0])
+                back.append(best[1:])
+            cost = new
+            history.append(back)
+        return min(cost), int(np.argmin(cost)), history
+
+    step = min(np.linspace(2.2, 2.9, 29) * pitch,
+               key=lambda p: (round(solve(p)[0], 6), abs(p - cell_pitch)))
+    _, column, history = solve(step)
+
+    path = [(column, 0, 0.0)]  # (sütun, önceki sütundan hücre farkı, sapma)
+    for back in reversed(history):
+        previous, k, error = back[column]
+        path[-1] = (column, k, error)
+        column = previous
+        path.append((column, 0, 0.0))
+    path.reverse()
+
+    cell = np.zeros(len(x), int)
+    side = np.zeros(len(x), int)
+    deviation = np.zeros(len(x))
+    index = 0
+    for group, centre, (column, k, error) in zip(groups, centres, path):
+        index += k
+        cell[group] = index
+        side[group] = column
+        deviation[group] = np.hypot(error, (x[group] - centre) / pitch)
+    return cell, side, deviation
+
+
+def _residual_to(x, origin, cell_pitch):
+    offset = (x - origin) % cell_pitch
+    return min(offset, cell_pitch - offset)
+
+
+def find_top(y, pitch):
+    """Üst nokta sırasının y'si: üç sıraya en çok noktayı en iyi oturtan değer.
+
+    En üstteki noktayı doğrudan almak, tek bir gürültü noktasının bütün satırı
+    kaydırmasına yol açar.
+    """
+    def score(top):
+        position = (y - top) / pitch
+        level = np.clip(np.round(position), 0, 2)
+        return np.maximum(0, 1 - ((position - level) / 0.5) ** 2).sum()
+
+    # Eşitlikte en üstteki aday: satırda görülen ilk sıra 1-4 numaralı noktalardır.
+    candidates = np.sort(np.concatenate([y, y - pitch, y - 2 * pitch]))
+    scores = np.array([score(t) for t in candidates])
+    first = candidates[scores >= scores.max() - 0.3][0]
+    near = candidates[(candidates >= first) & (candidates <= first + 0.3 * pitch)]
+    top = max(near, key=score)
+    position = (y - top) / pitch
+    inside = (position > -0.5) & (position < 2.5)
+    return float(np.mean(y[inside] - np.round(position[inside]) * pitch))
+
+
 def build_lines(points):
     """Noktaları satır satır hücrelere dönüştürür. (satırlar, eğim açısı) döndürür."""
     pitch = dot_pitch(points)
     points, angle = deskew(points, pitch)
-    origin, cell_pitch, column_pitch = fit_columns(points[:, 0], pitch)
+    origin, cell_pitch, _ = fit_columns(points[:, 0], pitch)
 
     lines = []
-    for rows in group_rows(points, pitch):
-        members_x = points[[i for _, members in rows for i in members], 0]
-        # Perspektif ve kâğıt eğriliği için uzun satırlar kendi ızgarasını kullanır.
-        if len(members_x) >= 12:
-            line_origin, line_cell, line_column = fit_columns(members_x, pitch)
-        else:
-            line_origin, line_cell, line_column = origin, cell_pitch, column_pitch
-        top = rows[0][0]
+    for members in group_lines(points, pitch):
+        line = straighten(points[members], pitch)
+        top = find_top(line[:, 1], pitch)
+        position = (line[:, 1] - top) / pitch
+        line = line[(position > -0.6) & (position < 2.6)]
+        cell_index, column_index, deviation = assign_columns(
+            line[:, 0], pitch, origin, cell_pitch)
         found = {}
         levels = set()
-        for _, members in rows:
-            for i in members:
-                x, y = points[i]
-                k = int(np.floor((x - line_origin + 0.5 * line_column) / line_cell))
-                column = int(x - line_origin - k * line_cell > 0.5 * line_column)
-                level = min(2, max(0, int(round((y - top) / pitch))))
-                levels.add(level)
-                error = np.hypot(x - line_origin - k * line_cell - column * line_column,
-                                 y - top - level * pitch) / pitch
-                dots, worst = found.get(k, (set(), 0.0))
-                dots.add(column * 3 + level + 1)
-                found[k] = (dots, max(worst, error))
+        for (x, y), k, column, x_error in zip(line, cell_index, column_index, deviation):
+            level = min(2, max(0, int(round((y - top) / pitch))))
+            levels.add(level)
+            error = np.hypot(x_error, (y - top) / pitch - level)
+            dots, worst = found.get(k, (set(), 0.0))
+            dots.add(int(column) * 3 + level + 1)
+            found[k] = (dots, max(worst, error))
         cells = []
         for k in range(min(found), max(found) + 1):
             dots, error = found.get(k, (set(), 0.0))

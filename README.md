@@ -21,35 +21,38 @@ from braille_reader import read_braille, read_braille_file
 ## Nasıl çalışır
 
 1. `detect.py`: düz noktalar leke olarak, kabartma noktalar parlak + gölge çifti olarak bulunur
-2. `layout.py`: eğiklik düzeltme, satır ve hücre ızgarasını oturtma
+2. `layout.py`: satırları ayırma, satır bazında eğim düzeltme, hücre ve sütun atama
 3. `alphabet.py`: hücre desenleri → Türkçe metin (büyük harf, sayı, noktalama, â î û)
 
 Tablo kaynakları: MEB "Görme Engellilere Okuma Yazma Öğretim Kılavuzu" ve liblouis `tr.ctb`.
 
 ## Durum ve bilinen sınırlar
 
-**Gerçek görüntülerde henüz kullanılabilir değil.**
+**Henüz son kullanıcıya hazır değil.**
 [Angelina veri setinin](https://github.com/IlyaOvodov/AngelinaDataset) (CC BY 4.0, Ilya Ovodov)
 49 doğrulama görüntüsünde (ayarlar da bunlar üzerinde yapıldığı için sonuçlar iyimser):
 
 | Ölçüt | Sonuç |
 |---|---|
-| Nokta duyarlılığı | %79 (el yazısı alt kümesinde %99) |
-| Hücre hata oranı, yalnız etiketli alanda | %60 (el yazısı alt kümesinde %24) |
+| Nokta duyarlılığı | %97 |
+| Hücre hata oranı, yalnız etiketli alanda | %23 (el yazısı alt kümesinde %4) |
+| Hücre hata oranı, tüm sayfada | %54 |
+| Süre | görüntü başına yaklaşık 0,9 s |
 
 "Etiketli alan" ölçümü etiket kutularının dışındaki noktaları atar; gerçek kullanımda bu bilgi yoktur.
+Tüm sayfa sayısı, etiketlenmemiş bölgelerden okunan hücreleri de hata sayar.
 Ölçmek için: `python tools/evaluate.py veri/AngelinaDataset-master/books/val.txt`
 
-- En büyük sorun noktaları satır ve hücrelere oturtma adımı.
+- Kabartmada ışığın görüntünün **üstünden** geldiği varsayılır (noktaların üst yanı parlak).
+  Ters tutulan veya alttan aydınlatılan fotoğraf yanlış okunur.
 - Perspektif düzeltme yok; eğiklik 45 dereceden küçük olmalı.
-- Kabartma tespiti, sayfada ışığın tek yönden geldiğini varsayar.
 - Çok kısa veya seyrek metinde (ör. yalnız "aaaa" ya da "...") ızgara yanlış kestirilebilir.
-- Tek yüzlü Braille varsayılır; hece kısaltmaları (kısaltmalı yazı) desteklenmez.
+- Çift yüzlü sayfalarda arka yüz noktaları bir miktar karışabilir; kısaltmalı yazı desteklenmez.
 - Türkçe metinle gerçek fotoğraf testi henüz yapılmadı.
 
 ## Sonraki adımlar
 
-1. Satır ve hücre ızgarasını iyileştirmek.
+1. Kitap sayfalarında satır ve hücre hatalarını azaltmak; ışık yönünü otomatik doğrulamak.
 2. Türkçe Braille fotoğrafları toplamak.
 3. Perspektif düzeltme.
 4. Mobil uygulamayla arayüzü kesinleştirmek (ör. REST servisi).
