@@ -79,3 +79,17 @@ def test_back_side_dents_do_not_win():
     back = emboss(render(LINES + LINES, pitch=30), offset=-5)
     page = np.vstack([front, back[:, : front.shape[1]]])
     assert read_braille(page)["text"].startswith("\n".join(TEXT))
+
+
+def test_reads_tilted_page():
+    """Üst kenarı uzaklaşmış (perspektifli) sayfa."""
+    import cv2
+    import numpy as np
+
+    flat = render(LINES * 3)
+    h, w = flat.shape
+    corners = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    tilted = np.float32([[0.08 * w, 0.06 * h], [0.92 * w, 0], [w, h], [0, 0.94 * h]])
+    matrix = cv2.getPerspectiveTransform(corners, tilted)
+    image = cv2.warpPerspective(flat, matrix, (w, h), borderValue=220)
+    assert read_braille(image)["text"] == "\n".join(TEXT * 3)

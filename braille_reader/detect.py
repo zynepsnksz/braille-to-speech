@@ -18,10 +18,11 @@ def detect_dots(image: np.ndarray) -> np.ndarray:
 
 def is_embossed(gray: np.ndarray) -> bool:
     """Düz baskıda noktalar tek yönde (koyu ya da açık) ayrışır; kabartmada iki yönde."""
-    scale = min(1.0, MAX_SIDE / max(gray.shape))
+    # Karar için küçük görüntü yeter ve çok daha hızlıdır.
+    scale = min(1.0, 800 / max(gray.shape))
     if scale < 1.0:
         gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-    gray = cv2.GaussianBlur(gray, (5, 5), 0).astype(np.float32)
+    gray = cv2.GaussianBlur(gray, (3, 3), 0).astype(np.float32)
     difference = gray - cv2.GaussianBlur(gray, (0, 0), max(gray.shape) / 40)
     bright = np.percentile(difference, 99.5)
     dark = np.percentile(-difference, 99.5)

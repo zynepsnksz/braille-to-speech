@@ -7,6 +7,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .perspective import rectify
+
+PERSPECTIVE_TRY = 0.06     # bu sapmanın altında sayfa zaten düzgün sayılır
+PERSPECTIVE_MARGIN = 0.04
+
 
 @dataclass
 class Cell:
@@ -82,12 +87,14 @@ def group_lines(points, pitch):
             i = parent[i]
         return i
 
+    x, y = points[order, 0], points[order, 1]
+    ends = np.searchsorted(x, x + 12 * pitch, side="right")
     for n, i in enumerate(order):
-        for j in order[n + 1:]:
-            if points[j, 0] - points[i, 0] > 12 * pitch:
-                break
-            if abs(points[j, 1] - points[i, 1]) <= 1.4 * pitch:
-                parent[root(j)] = root(i)
+        near = np.abs(y[n + 1 : ends[n]] - y[n]) <= 1.4 * pitch
+        for j in order[n + 1 : ends[n]][near]:
+            a, b = root(i), root(j)
+            if a != b:
+                parent[b] = a
 
     lines = {}
     for i in range(len(points)):
@@ -116,16 +123,16 @@ def straighten(points, pitch):
 def _residual(x, origin, cell_pitch, pitch):
     """Her noktanın en yakın sol/sağ sütuna uzaklığı."""
     offset = (x - origin) % cell_pitch
-    targets = np.array([0.0, pitch, cell_pitch])
-    return np.abs(offset[..., None] - targets).min(axis=-1)
+    return np.minimum(np.minimum(offset, np.abs(offset - pitch)), cell_pitch - offset)
 
 
 def fit_columns(x, pitch):
     """Tüm sayfa için ortak sütun ızgarası: (başlangıç, hücre adımı)."""
     best = None
+    sample = x[:: max(1, len(x) // 250)]  # arama için örnek yeter, ince ayar hepsini kullanır
     for cell_pitch in np.linspace(2.2, 2.9, 71) * pitch:
         origins = x.min() - np.arange(0, cell_pitch, 0.04 * pitch)
-        cost = (_residual(x[None, :], origins[:, None], cell_pitch, pitch) ** 2).sum(axis=1)
+        cost = (_residual(sample[None, :], origins[:, None], cell_pitch, pitch) ** 2).sum(axis=1)
         # Eşit maliyette ilk aday seçilir: en soldaki nokta sol sütunda sayılır.
         i = int(np.flatnonzero(cost <= cost.min() + 1e-6 * pitch**2)[0])
         if best is None or cost[i] < best[0]:
@@ -171,9 +178,9 @@ def assign_columns(x, pitch, origin, cell_pitch):
                 options = []
                 for previous in (0, 1):
                     shift = (c - previous) * pitch
-                    k = max(1, round((gap - shift) / step))
+                    k = max(1, int((gap - shift) / step + 0.5))
                     error = abs(gap - k * step - shift) / pitch
-                    options.append((cost[previous] + error**2, previous, int(k), error))
+                    options.append((cost[previous] + error**2, previous, k, error))
                     if previous == 0 and c == 1:
                         error = abs(gap - pitch) / pitch
                         options.append((cost[0] + error**2, 0, 0, error))
@@ -184,7 +191,7 @@ def assign_columns(x, pitch, origin, cell_pitch):
             history.append(back)
         return min(cost), int(np.argmin(cost)), history
 
-    step = min(np.linspace(2.2, 2.9, 29) * pitch,
+    step = min(np.linspace(2.2, 2.9, 15) * pitch,
                key=lambda p: (round(solve(p)[0], 6), abs(p - cell_pitch)))
     _, column, history = solve(step)
 
@@ -239,6 +246,27 @@ def build_lines(points):
     """Noktaları satır satır hücrelere dönüştürür. (satırlar, eğim açısı) döndürür."""
     pitch = dot_pitch(points)
     points, angle = deskew(points, pitch)
+    lines = _layout(points, pitch)
+
+    # Perspektif düzeltme yalnızca okumayı belirgin biçimde tutarlı kılıyorsa kabul edilir;
+    # aksi halde düzensiz gerçek sayfalarda zarar veriyor. Izgara zaten oturmuşsa denenmez.
+    error = _grid_error(lines)
+    if error > PERSPECTIVE_TRY:
+        corrected = rectify(points, pitch)
+        if corrected is not points:
+            other = _layout(corrected, dot_pitch(corrected))
+            if _grid_error(other) < error - PERSPECTIVE_MARGIN:
+                lines = other
+    return lines, angle
+
+
+def _grid_error(lines):
+    """Hücrelerin ızgaradan ortalama sapması (d cinsinden)."""
+    return float(np.mean([min(c.error, 0.6) for line in lines for c in line.cells if c.dots]))
+
+
+def _layout(points, pitch):
+    """Yataylaştırılmış noktalardan satır listesi."""
     origin, cell_pitch, _ = fit_columns(points[:, 0], pitch)
 
     lines = []
@@ -263,4 +291,4 @@ def build_lines(points):
             dots, error = found.get(k, (set(), 0.0))
             cells.append(Cell(frozenset(dots), float(error)))
         lines.append(Line(cells, rows_certain=len(levels) == 3))
-    return lines, angle
+    return lines

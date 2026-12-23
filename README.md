@@ -21,7 +21,7 @@ from braille_reader import read_braille, read_braille_file
 ## Nasıl çalışır
 
 1. `detect.py`: düz noktalar leke olarak, kabartma noktalar parlak + gölge çifti olarak bulunur
-2. `layout.py`: satırları ayırma, satır bazında eğim düzeltme, hücre ve sütun atama
+2. `perspective.py` + `layout.py`: perspektif düzeltme, satırları ayırma, satır bazında eğim düzeltme, hücre ve sütun atama
 3. `alphabet.py`: hücre desenleri → Türkçe metin (büyük harf, sayı, noktalama, â î û)
 
 Tablo kaynakları: MEB "Görme Engellilere Okuma Yazma Öğretim Kılavuzu" ve liblouis `tr.ctb`.
@@ -37,7 +37,7 @@ Tablo kaynakları: MEB "Görme Engellilere Okuma Yazma Öğretim Kılavuzu" ve l
 | Nokta duyarlılığı | %97 |
 | Hücre hata oranı, yalnız etiketli alanda | %23 (el yazısı alt kümesinde %4) |
 | Hücre hata oranı, tüm sayfada | %54 |
-| Süre | görüntü başına yaklaşık 0,9 s |
+| Süre | görüntü başına ortalama 2,4 s (bu bilgisayarda) |
 
 "Etiketli alan" ölçümü etiket kutularının dışındaki noktaları atar; gerçek kullanımda bu bilgi yoktur.
 Tüm sayfa sayısı, etiketlenmemiş bölgelerden okunan hücreleri de hata sayar.
@@ -45,7 +45,9 @@ Tüm sayfa sayısı, etiketlenmemiş bölgelerden okunan hücreleri de hata saya
 
 - Kabartmada ışığın görüntünün **üstünden** geldiği varsayılır (noktaların üst yanı parlak).
   Ters tutulan veya alttan aydınlatılan fotoğraf yanlış okunur.
-- Perspektif düzeltme yok; eğiklik 45 dereceden küçük olmalı.
+- Eğiklik 45 dereceden küçük olmalı.
+- Perspektif düzeltme (`perspective.py`) yapay eğik sayfalarda işe yarıyor; gerçek görüntülerde
+  ölçülebilir bir kazanç sağlamadı. Gerçek eğik fotoğraflarla henüz sınanmadı.
 - Çok kısa veya seyrek metinde (ör. yalnız "aaaa" ya da "...") ızgara yanlış kestirilebilir.
 - Çift yüzlü sayfalarda arka yüz noktaları bir miktar karışabilir; kısaltmalı yazı desteklenmez.
 - Türkçe metinle gerçek fotoğraf testi henüz yapılmadı.
@@ -54,5 +56,5 @@ Tüm sayfa sayısı, etiketlenmemiş bölgelerden okunan hücreleri de hata saya
 
 1. Kitap sayfalarında satır ve hücre hatalarını azaltmak; ışık yönünü otomatik doğrulamak.
 2. Türkçe Braille fotoğrafları toplamak.
-3. Perspektif düzeltme.
+3. Gerçek eğik fotoğraflarla perspektif testi ve hızlandırma.
 4. Mobil uygulamayla arayüzü kesinleştirmek (ör. REST servisi).
