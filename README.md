@@ -1,7 +1,9 @@
 # braille-to-speech
 
 Braille yazısını kameradan okuyup Türkçe metne ve sese dönüştürmeyi amaçlayan proje.
-Bu depoda şu an **görüntü işleme modülünün ilk prototipi** var; mobil uygulama henüz yok.
+Depoda görüntü işleme modülünün ilk prototipi ve [Android uygulaması](mobil-uygulama/README.md) var.
+Uygulama modülün bir kopyasını kullanır; güncelleme adımları
+[entegrasyon notlarında](mobil-uygulama/docs/ENTEGRASYON.md).
 
 ## Kurulum ve kullanım
 
