@@ -131,7 +131,7 @@ def fit_columns(x, pitch):
     """Tüm sayfa için ortak sütun ızgarası: (başlangıç, hücre adımı)."""
     best = None
     sample = x[:: max(1, len(x) // 250)]  # arama için örnek yeter, ince ayar hepsini kullanır
-    for cell_pitch in np.linspace(2.2, 2.9, 71) * pitch:
+    for cell_pitch in np.linspace(2.2, 3.3, 111) * pitch:
         origins = x.min() - np.arange(0, cell_pitch, 0.04 * pitch)
         cost = (_residual(sample[None, :], origins[:, None], cell_pitch, pitch) ** 2).sum(axis=1)
         # Eşit maliyette ilk aday seçilir: en soldaki nokta sol sütunda sayılır.
@@ -195,7 +195,7 @@ def assign_columns(x, pitch, origin, cell_pitch):
             history.append(back)
         return min(cost), int(np.argmin(cost)), history
 
-    step = min(np.linspace(2.2, 2.9, 15) * pitch,
+    step = min(np.linspace(2.2, 3.3, 23) * pitch,
                key=lambda p: (round(solve(p)[0], 6), abs(p - cell_pitch)))
     _, column, history = solve(step)
 
@@ -257,11 +257,11 @@ def find_top(y, pitch):
         level = np.clip(np.round(position), 0, 2)
         return np.maximum(0, 1 - ((position - level) / 0.5) ** 2).sum()
 
-    # Eşitlikte en üstteki aday: satırda görülen ilk sıra 1-4 numaralı noktalardır.
+    # Eşitlikte en alttaki aday: satırda görülen ilk sıra 1-4 numaralı noktalardır.
     candidates = np.sort(np.concatenate([y, y - pitch, y - 2 * pitch]))
     scores = np.array([score(t) for t in candidates])
-    first = candidates[scores >= scores.max() - 0.3][0]
-    near = candidates[(candidates >= first) & (candidates <= first + 0.3 * pitch)]
+    first = candidates[scores >= scores.max() - 0.3][-1]
+    near = candidates[(candidates <= first) & (candidates >= first - 0.3 * pitch)]
     top = max(near, key=score)
     position = (y - top) / pitch
     inside = (position > -0.5) & (position < 2.5)
