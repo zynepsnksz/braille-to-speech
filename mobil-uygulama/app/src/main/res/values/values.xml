@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Braille Okuyucu</string>
+    <color name="ink">#FF0C2B30</color>
+    <style name="Theme.BrailleOkuyucu" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+    </style>
+</resources>
