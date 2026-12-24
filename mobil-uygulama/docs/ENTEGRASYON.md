@@ -1,7 +1,7 @@
 # Görüntü işleme modülü bağlantısı
 
 Zeynep'in `braille_reader` modülü telefonun içinde çalışıyor (**Ayarlar > Bu telefon**, varsayılan).
-Python kodu [Chaquopy](https://chaquo.com/chaquopy/) ile APK'ya gömülür; kod yeniden yazılmadı.
+Python kodu [Chaquopy](https://chaquo.com/chaquopy/) ile APK'ya gömülür.
 
     Kamera/galeri -> ImagePreparer -> DeviceRecognizer.kt -> app_bridge.py -> braille_reader
 
@@ -17,6 +17,9 @@ Python kodu [Chaquopy](https://chaquo.com/chaquopy/) ile APK'ya gömülür; kod 
 Telefondaki sürümler: Python 3.10, numpy 1.23.3, opencv-python 4.5.1.48. Modülün `requirements.txt` dosyası
 OpenCV 4.8+ ister, ancak Android paketi yok; bugünkü kod 4.5 ile çalışıyor. **Yeni kod daha yeni OpenCV
 özelliği kullanırsa telefonda çalışmaz.**
+
+0.3.1'de uygulama kopyasında yapılan düzeltmeler (`merge_duplicates`, 2,2-3,3 d hücre adımı, `find_top`)
+modüle alındı; kopya modülle aynıdır. Modüle eklenen `sign.py` ve `plate.py` dosyaları da kopyalanmalı.
 
 ## Köprünün eklediği davranış
 

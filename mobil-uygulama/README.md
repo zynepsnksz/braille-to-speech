@@ -44,7 +44,7 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 | Yer (`app/src/main/python/`) | Görevi |
 |---|---|
-| `braille_reader/` | Zeynep'in modülünün değiştirilmemiş kopyası |
+| `braille_reader/` | Zeynep'in modülünün kopyası; henüz depoda olmayan üç düzeltme içerir (`docs/ENTEGRASYON.md`) |
 | `app_bridge.py` | Uygulama ile modül arasındaki köprü |
 
 Yazı tipi: Atkinson Hyperlegible Next (Braille Institute, OFL; lisans `docs/` içinde).

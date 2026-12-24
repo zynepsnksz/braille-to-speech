@@ -61,7 +61,27 @@ def detect_embossed(gray: np.ndarray) -> np.ndarray:
     # Arka yüzün çukurları ters sıralı (gölge-parlak) olduğundan düşük yanıt verir.
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))
     ys, xs = np.nonzero((response >= cv2.dilate(response, kernel)) & (response > EMBOSSED_THRESHOLD))
-    return np.stack([xs, ys], axis=1) / scale
+    return merge_duplicates(np.stack([xs, ys], axis=1) / scale)
+
+
+def merge_duplicates(points: np.ndarray) -> np.ndarray:
+    """Aynı noktanın çift bulunan merkezlerini birleştirir; yoksa nokta aralığı yanlış ölçülür."""
+    while len(points) >= 4:
+        distance = np.hypot(*(points[:, None] - points[None]).transpose(2, 0, 1))
+        np.fill_diagonal(distance, np.inf)
+        limit = 0.5 * np.median(distance.min(axis=1))
+        if distance.min() >= limit:
+            break
+        used = np.zeros(len(points), bool)
+        merged = []
+        for i in range(len(points)):
+            if used[i]:
+                continue
+            group = np.append(np.flatnonzero((distance[i] < limit) & ~used), i)
+            used[group] = True
+            merged.append(points[group].mean(axis=0))
+        points = np.array(merged)
+    return points
 
 
 def _light_offset(bright, dark, max_offset=14):
