@@ -11,6 +11,7 @@ from .perspective import rectify
 
 PERSPECTIVE_TRY = 0.06     # bu sapmanın altında sayfa zaten düzgün sayılır
 PERSPECTIVE_MARGIN = 0.04
+HALF_SPACE = 1.5           # yarım boşluklu yazıda kelimeler arası hücre adımı katı
 
 
 @dataclass
@@ -181,6 +182,9 @@ def assign_columns(x, pitch, origin, cell_pitch):
                     k = max(1, int((gap - shift) / step + 0.5))
                     error = abs(gap - k * step - shift) / pitch
                     options.append((cost[previous] + error**2, previous, k, error))
+                    # Bazı levhalarda kelime boşluğu tam değil yarım hücredir.
+                    error = abs(gap - HALF_SPACE * step - shift) / pitch
+                    options.append((cost[previous] + error**2 + 0.02, previous, 2, error))
                     if previous == 0 and c == 1:
                         error = abs(gap - pitch) / pitch
                         options.append((cost[0] + error**2, 0, 0, error))
@@ -220,6 +224,28 @@ def _residual_to(x, origin, cell_pitch):
     return min(offset, cell_pitch - offset)
 
 
+def unshear(points, pitch):
+    """Satırdaki sütunları dikleştirir.
+
+    Eğik çekimde sıralar düzelse de sütunlar yana yatık kalabilir. Aynı x'e
+    düşen nokta çiftlerini en çok yapan yatıklık aranır.
+    """
+    if len(points) < 8:
+        return points
+    x, y = points[:, 0], points[:, 1] - points[:, 1].mean()
+    other_row = np.abs(y[:, None] - y[None, :]) > 0.5 * pitch
+
+    def score(shear):
+        moved = x - shear * y
+        same = np.exp(-(((moved[:, None] - moved[None, :]) / (0.15 * pitch)) ** 2))
+        return same[other_row].sum() * (1 - 0.1 * abs(shear))
+
+    best = max(np.arange(-0.8, 0.81, 0.04), key=score)
+    if score(best) < 1.15 * score(0.0):
+        return points
+    return np.stack([x - best * y, points[:, 1]], axis=1)
+
+
 def find_top(y, pitch):
     """Üst nokta sırasının y'si: üç sıraya en çok noktayı en iyi oturtan değer.
 
@@ -240,6 +266,14 @@ def find_top(y, pitch):
     position = (y - top) / pitch
     inside = (position > -0.5) & (position < 2.5)
     return float(np.mean(y[inside] - np.round(position[inside]) * pitch))
+
+
+def line_pitch(points, pitch):
+    """Satırın kendi nokta aralığı: aynı sayfada yazı boyu veya uzaklık farklı olabilir."""
+    if len(points) < 8:
+        return pitch
+    local = dot_pitch(points)
+    return local if 0.75 * pitch <= local <= 1.4 * pitch else pitch
 
 
 def build_lines(points):
@@ -271,18 +305,22 @@ def _layout(points, pitch):
 
     lines = []
     for members in group_lines(points, pitch):
-        line = straighten(points[members], pitch)
-        top = find_top(line[:, 1], pitch)
-        position = (line[:, 1] - top) / pitch
+        local = line_pitch(points[members], pitch)
+        line = unshear(straighten(points[members], local), local)
+        line_origin, line_cell = origin, cell_pitch
+        if local != pitch or len(line) >= 12:
+            line_origin, line_cell, _ = fit_columns(line[:, 0], local)
+        top = find_top(line[:, 1], local)
+        position = (line[:, 1] - top) / local
         line = line[(position > -0.6) & (position < 2.6)]
         cell_index, column_index, deviation = assign_columns(
-            line[:, 0], pitch, origin, cell_pitch)
+            line[:, 0], local, line_origin, line_cell)
         found = {}
         levels = set()
         for (x, y), k, column, x_error in zip(line, cell_index, column_index, deviation):
-            level = min(2, max(0, int(round((y - top) / pitch))))
+            level = min(2, max(0, int(round((y - top) / local))))
             levels.add(level)
-            error = np.hypot(x_error, (y - top) / pitch - level)
+            error = np.hypot(x_error, (y - top) / local - level)
             dots, worst = found.get(k, (set(), 0.0))
             dots.add(int(column) * 3 + level + 1)
             found[k] = (dots, max(worst, error))

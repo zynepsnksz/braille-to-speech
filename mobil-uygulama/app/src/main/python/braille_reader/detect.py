@@ -2,6 +2,8 @@
 import cv2
 import numpy as np
 
+from .sign import detect_sign
+
 MAX_SIDE = 1600
 EMBOSSED_THRESHOLD = 0.9  # parlak-gölge çifti yanıtı için alt sınır
 EMBOSSED_SIDE = 1500  # kabartma ayarları bu boyuta göre yapıldı (küçük görüntü büyütülür)
@@ -10,7 +12,19 @@ MIN_CONTRAST = 25  # arka plandan bu kadar farklı olmayan pikseller nokta sayı
 
 def detect_dots(image: np.ndarray) -> np.ndarray:
     """(N, 2) boyutunda nokta merkezleri (x, y) döndürür."""
+    return detect_layouts(image)[0]
+
+
+def detect_layouts(image: np.ndarray) -> list:
+    """Olası nokta yerleşimleri. Levhalarda birden çok, diğer görüntülerde tektir."""
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+    sign = detect_sign(gray)
+    if sign:
+        return sign
+    return [_detect_page(gray)]
+
+
+def _detect_page(gray):
     if is_embossed(gray):
         return detect_embossed(gray)
     return detect_flat(gray)

@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 
 from .alphabet import UNKNOWN, decode_line
-from .detect import detect_dots
+from .detect import detect_layouts
 from .layout import build_lines
 
 
@@ -17,18 +17,33 @@ def _result(success, text="", confidence=0.0, characters=None, message=None):
     }
 
 
+def _read(points):
+    lines, _ = build_lines(points)
+    return lines, [decode_line([c.dots for c in line.cells]) for line in lines]
+
+
+def _plausibility(reading):
+    """Adaylar arasında seçim: harf oranı yüksek, ızgaraya iyi oturan okuma."""
+    lines, decoded_lines = reading
+    text = "".join("".join(decoded) for decoded in decoded_lines).replace(" ", "")
+    errors = [min(c.error, 0.6) for line in lines for c in line.cells if c.dots]
+    if not text or not errors:
+        return -1.0
+    letters = sum(ch.isalpha() and ch != UNKNOWN for ch in text) / len(text)
+    return letters - 0.5 * float(np.mean(errors))
+
+
 def read_braille(image: np.ndarray) -> dict:
     """BGR veya gri görüntüyü okur. Güven değeri ölçülmüş olasılık değil, sezgisel skordur."""
     if image is None or image.size == 0:
         return _result(False, message="Görüntü okunamadı.")
-    points = detect_dots(image)
-    if len(points) < 4:
+    layouts = [points for points in detect_layouts(image) if len(points) >= 4]
+    if not layouts:
         return _result(False, message="Yeterli Braille noktası bulunamadı.")
 
-    lines, _ = build_lines(points)
+    lines, decoded_lines = max((_read(points) for points in layouts), key=_plausibility)
     texts, characters, scores = [], [], []
-    for number, line in enumerate(lines):
-        decoded = decode_line([c.dots for c in line.cells])
+    for number, (line, decoded) in enumerate(zip(lines, decoded_lines)):
         texts.append("".join(decoded))
         for c, ch in zip(line.cells, decoded):
             if not c.dots:

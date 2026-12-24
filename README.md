@@ -22,41 +22,59 @@ from braille_reader import read_braille, read_braille_file
 
 ## Nasıl çalışır
 
-1. `detect.py`: düz noktalar leke olarak, kabartma noktalar parlak + gölge çifti olarak bulunur
-2. `perspective.py` + `layout.py`: perspektif düzeltme, satırları ayırma, satır bazında eğim düzeltme, hücre ve sütun atama
-3. `alphabet.py`: hücre desenleri → Türkçe metin (büyük harf, sayı, noktalama, â î û)
+1. `sign.py`: koyu levha üzerindeki açık renk noktalar (kapı levhaları). `plate.py` eğik çekimi
+   levhanın kenarlarından ve noktaların dizilişinden düzeltir; aday okumalardan en tutarlısı seçilir
+2. `detect.py`: diğer görüntülerde düz noktalar leke, kabartma noktalar parlak + gölge çifti olarak bulunur
+3. `perspective.py` + `layout.py`: satırları ayırma, satır bazında eğim ve yatıklık düzeltme, hücre ve sütun atama
+4. `alphabet.py`: hücre desenleri → Türkçe metin (büyük harf, sayı, noktalama, â î û)
 
 Tablo kaynakları: MEB "Görme Engellilere Okuma Yazma Öğretim Kılavuzu" ve liblouis `tr.ctb`.
 
 ## Durum ve bilinen sınırlar
 
 **Henüz son kullanıcıya hazır değil.**
+
+### Kapı levhaları (gerçek fotoğraf)
+
+Ayar da bu fotoğraflar üzerinde yapıldığı için sonuçlar **iyimserdir**; hiç görülmemiş fotoğraflarla
+ayrıca ölçülmelidir. Fotoğraflar kişisel ad içerdiği için depoda yoktur.
+
+| Fotoğraf grubu | Karakter hatası, önce | Karakter hatası, şimdi |
+|---|---|---|
+| İlk set (yakın çekim) | %79–84 | %3–8 |
+| İkinci set, 27 fotoğraf (çoğu çok yandan) | %43 | %13 |
+
+- Karşılaştırma basılı yazıyla yapılır. Bazı levhalarda kabartma yazı basılı yazıdan **farklıdır**
+  (yanlış bölüm veya soyad). Kabartmanın gerçek içeriğine göre ikinci setin hatası %9'dur.
+- İncelenen levhaların kabartmasında Türkçe harf kullanılmamıştır (ö yerine o, ş yerine s).
+- Çok yandan, uzaktan veya yansımalı çekimlerde bazı satırlar hâlâ okunamaz.
+
+### Kitap ve el yazısı sayfaları
+
 [Angelina veri setinin](https://github.com/IlyaOvodov/AngelinaDataset) (CC BY 4.0, Ilya Ovodov)
-49 doğrulama görüntüsünde (ayarlar da bunlar üzerinde yapıldığı için sonuçlar iyimser):
+49 doğrulama görüntüsünde (bunlar üzerinde de ayar yapıldı):
 
 | Ölçüt | Sonuç |
 |---|---|
 | Nokta duyarlılığı | %97 |
 | Hücre hata oranı, yalnız etiketli alanda | %23 (el yazısı alt kümesinde %4) |
 | Hücre hata oranı, tüm sayfada | %54 |
-| Süre | görüntü başına ortalama 2,4 s (bu bilgisayarda) |
+| Süre | görüntü başına ortalama 1–1,5 s (bu bilgisayarda) |
 
 "Etiketli alan" ölçümü etiket kutularının dışındaki noktaları atar; gerçek kullanımda bu bilgi yoktur.
-Tüm sayfa sayısı, etiketlenmemiş bölgelerden okunan hücreleri de hata sayar.
-Ölçmek için: `python tools/evaluate.py veri/AngelinaDataset-master/books/val.txt`
+Ölçmek için:
+`python tools/evaluate.py veri/AngelinaDataset-master/books/val.txt veri/AngelinaDataset-master/handwritten/val.txt`
 
-- Kabartmada ışığın görüntünün **üstünden** geldiği varsayılır (noktaların üst yanı parlak).
-  Ters tutulan veya alttan aydınlatılan fotoğraf yanlış okunur.
+### Diğer sınırlar
+
+- Kabartma sayfalarda ışığın görüntünün **üstünden** geldiği varsayılır.
 - Eğiklik 45 dereceden küçük olmalı.
-- Perspektif düzeltme (`perspective.py`) yapay eğik sayfalarda işe yarıyor; gerçek görüntülerde
-  ölçülebilir bir kazanç sağlamadı. Gerçek eğik fotoğraflarla henüz sınanmadı.
-- Çok kısa veya seyrek metinde (ör. yalnız "aaaa" ya da "...") ızgara yanlış kestirilebilir.
-- Çift yüzlü sayfalarda arka yüz noktaları bir miktar karışabilir; kısaltmalı yazı desteklenmez.
-- Türkçe metinle gerçek fotoğraf testi henüz yapılmadı.
+- Çok kısa veya seyrek metinde ızgara yanlış kestirilebilir.
+- Çift yüzlü sayfalarda arka yüz noktaları karışabilir; kısaltmalı yazı desteklenmez.
+- Levha okuma süresi telefonda henüz ölçülmedi (bilgisayarda yaklaşık 0,5 s).
 
 ## Sonraki adımlar
 
-1. Kitap sayfalarında satır ve hücre hatalarını azaltmak; ışık yönünü otomatik doğrulamak.
-2. Türkçe Braille fotoğrafları toplamak.
-3. Gerçek eğik fotoğraflarla perspektif testi ve hızlandırma.
-4. Mobil uygulamayla arayüzü kesinleştirmek (ör. REST servisi).
+1. Ayarda kullanılmamış levha fotoğraflarıyla başarıyı ölçmek.
+2. Mobil cihazda süreyi ve güven eşiğini denemek.
+3. Kitap sayfalarında satır ve hücre hatalarını azaltmak; ışık yönünü otomatik doğrulamak.
