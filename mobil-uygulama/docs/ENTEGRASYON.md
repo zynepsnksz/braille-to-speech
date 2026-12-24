@@ -1,7 +1,7 @@
 # Görüntü işleme modülü bağlantısı
 
 Zeynep'in `braille_reader` modülü telefonun içinde çalışıyor (**Ayarlar > Bu telefon**, varsayılan).
-Python kodu [Chaquopy](https://chaquo.com/chaquopy/) ile APK'ya gömülür; kod yeniden yazılmadı.
+Python kodu [Chaquopy](https://chaquo.com/chaquopy/) ile APK'ya gömülür.
 
     Kamera/galeri -> ImagePreparer -> DeviceRecognizer.kt -> app_bridge.py -> braille_reader
 
@@ -17,6 +17,19 @@ Python kodu [Chaquopy](https://chaquo.com/chaquopy/) ile APK'ya gömülür; kod 
 Telefondaki sürümler: Python 3.10, numpy 1.23.3, opencv-python 4.5.1.48. Modülün `requirements.txt` dosyası
 OpenCV 4.8+ ister, ancak Android paketi yok; bugünkü kod 4.5 ile çalışıyor. **Yeni kod daha yeni OpenCV
 özelliği kullanırsa telefonda çalışmaz.**
+
+### Modülün deposunda henüz olmayan düzeltmeler (0.3.1)
+
+Yeni sürüm kopyalanmadan önce bunlar modülün deposuna da alınmalı, yoksa kaybolur:
+
+- `detect.py`, `merge_duplicates`: aynı noktanın çift bulunan merkezleri birleştirilir. Aksi halde nokta
+  aralığı yanlış ölçülüyor ve bütün ızgara bozuluyordu.
+- `layout.py`, hücre adımı araması 2,2-2,9 d yerine 2,2-3,3 d: hücre arası geniş yazılar için.
+- `layout.py`, `find_top`: yalnız iki nokta sırası dolu satırda dolu sıralar üst iki sıra sayılır
+  (a-j harfleri). Önceden bir sıra aşağıda sayılıyordu.
+
+12 AngelinaDataset fotoğrafında toplam hata değişmedi (etiketli alanda kitap %31, el yazısı %4); kazanç
+yalnızca yukarıdaki durumlarda.
 
 ## Köprünün eklediği davranış
 
